@@ -181,6 +181,13 @@ func Analyze(line string, pos int) Context {
 		} else {
 			target = TargetNone
 		}
+	case "runps":
+		// runps <local .ps1>: the single argument is a local file path.
+		if argIndex == 1 {
+			target = TargetLocal
+		} else {
+			target = TargetNone
+		}
 	default:
 		// An arbitrary PowerShell command. Its *path* arguments stay on
 		// TargetRemote, but a parameter name or a parameter's value has nothing

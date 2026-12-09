@@ -53,6 +53,10 @@ func TestAnalyzePicksTheRightSide(t *testing.T) {
 		{"donutfile is local whatever the flag order", "donut-loader -donutfile /opt/d", -1, TargetLocal, "/opt/d"},
 		{"donut positional file is local", "donut-loader 1234 /opt/d", -1, TargetLocal, "/opt/d"},
 		{"donut positional pid has no target", "donut-loader 12", -1, TargetNone, "12"},
+		// runps takes a single local path argument.
+		{"runps arg1 is local", "runps /opt/scr", -1, TargetLocal, "/opt/scr"},
+		{"runps empty arg is local", "runps ", -1, TargetLocal, ""},
+		{"runps second arg has no target", "runps a.ps1 extra", -1, TargetNone, "extra"},
 		// The cursor may sit before the end of the line.
 		{"cursor mid-line", "upload /etc/hosts", 10, TargetLocal, "/et"},
 	}
