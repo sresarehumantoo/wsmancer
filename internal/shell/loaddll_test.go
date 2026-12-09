@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sresarehumantoo/wsmancer/internal/cli"
@@ -16,23 +17,10 @@ func TestLoadDLLCommand(t *testing.T) {
 		"[System.Reflection.Assembly]::Load(",
 		"Import-Module -Assembly",
 	} {
-		if !contains(got, want) {
+		if !strings.Contains(got, want) {
 			t.Errorf("loadDLLCommand() missing %q;\ngot: %s", want, got)
 		}
 	}
-}
-
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && searchString(s, substr)
-}
-
-func searchString(s, sub string) bool {
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }
 
 func TestCompleteDLL(t *testing.T) {

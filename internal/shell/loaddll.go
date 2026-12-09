@@ -33,7 +33,10 @@ func (sh *Shell) loadDLL(ctx context.Context, sigs <-chan os.Signal, line string
 		return errors.New(`usage: loaddll <local .NET DLL>   (one argument only)`)
 	}
 
-	dll := args[0]
+	dll, err := sh.resolveExecutable(args[0])
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(dll)
 	if err != nil {
 		return err
