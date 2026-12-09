@@ -41,6 +41,10 @@ func TestAnalyzePicksTheRightSide(t *testing.T) {
 		// not completable paths.
 		{"invoke-binary exe is executable", "invoke-binary Rub", -1, TargetExecutable, "Rub"},
 		{"invoke-binary arg has no target", "invoke-binary Rubeus.exe kerb", -1, TargetNone, "kerb"},
+		// loaddll's DLL (arg 1) is a local DLL; extra arguments are rejected.
+		{"loaddll dll is a dll target", "loaddll Power", -1, TargetDLL, "Power"},
+		{"loaddll empty arg is a dll target", "loaddll ", -1, TargetDLL, ""},
+		{"loaddll extra arg has no target", "loaddll Power.dll extra", -1, TargetNone, "extra"},
 		// donut-loader's shellcode is local, and which word holds it is decided
 		// by the preceding flag rather than by position.
 		{"donut flag completes as an option", "donut-loader -pro", -1, TargetOptions, "-pro"},

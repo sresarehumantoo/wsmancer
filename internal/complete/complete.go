@@ -97,6 +97,9 @@ const (
 	// shell resolves it against -e/--executables (or the local filesystem), which
 	// this package has no knowledge of, so it is handled there rather than here.
 	TargetExecutable
+	// TargetDLL is the local .NET DLL argument of loaddll, resolved the same way
+	// as TargetExecutable but filtering for .dll files.
+	TargetDLL
 	// TargetOptions completes against a fixed set of literal words carried in
 	// Context.Options, a command's own flag names, where a filesystem has
 	// nothing to offer.
@@ -178,6 +181,13 @@ func Analyze(line string, pos int) Context {
 		// the assembly's own arguments aren't completable.
 		if argIndex == 1 {
 			target = TargetExecutable
+		} else {
+			target = TargetNone
+		}
+	case "loaddll":
+		// loaddll <local dll>: one argument, a local .NET DLL.
+		if argIndex == 1 {
+			target = TargetDLL
 		} else {
 			target = TargetNone
 		}

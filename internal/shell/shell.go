@@ -162,7 +162,7 @@ func (sh *Shell) openHistory() *history.Store {
 // completableVerbs are the built-ins offered when completing the first word.
 // Loaded post-ex functions and -s script names are added dynamically; see
 // verbCandidates.
-var completableVerbs = []string{"bypass-4msi", "bypass-clm", "cls", "clear", "donut-loader", "download", "exit", "help", "invoke-binary", "menu", "quit", "services", "upload"}
+var completableVerbs = []string{"bypass-4msi", "bypass-clm", "cls", "clear", "donut-loader", "download", "exit", "help", "invoke-binary", "loaddll", "menu", "quit", "services", "upload"}
 
 // completeWord is the Tab handler. It never returns an error: a failed or slow
 // completion yields no candidates rather than disturbing the prompt.
@@ -185,6 +185,8 @@ func (sh *Shell) completeWord(line string, pos int) (string, []string, string) {
 		cands = complete.LocalPaths(c.Word)
 	case complete.TargetExecutable:
 		cands = sh.completeExecutable(c.Word)
+	case complete.TargetDLL:
+		cands = sh.completeDLL(c.Word)
 	case complete.TargetOptions:
 		cands = complete.Verbs(c.Word, c.Options)
 	case complete.TargetPSNative:
@@ -268,7 +270,7 @@ func isTerminal(w io.Writer) bool {
 // needs. It is empty: every post-ex command upstream evil-winrm (v3.9) ships is
 // now ported. The mechanism is kept because it is how `help` tells the truth
 // about the port, and the next borrowed feature should land here first rather
-// than failing silently. (There is no Dll-Loader in upstream.)
+// than failing silently.
 var notImplemented = map[string]string{}
 
 func (sh *Shell) Run(ctx context.Context) error {
@@ -361,6 +363,8 @@ func (sh *Shell) dispatch(ctx context.Context, sigs <-chan os.Signal, line strin
 		return false, sh.executeAs(ctx, sigs, servicesScript, "services")
 	case "invoke-binary":
 		return false, sh.invokeBinary(ctx, sigs, line)
+	case "loaddll":
+		return false, sh.loadDLL(ctx, sigs, line)
 	case "donut-loader":
 		return false, sh.donutLoader(ctx, sigs, line)
 	case "bypass-4msi":
@@ -775,6 +779,8 @@ Working now:
   download <remote> [local] copy a file or directory from the target
   invoke-binary <exe> [a,b] run a local .NET assembly in memory (args comma-separated;
                             a bare name resolves against -e/--executables)
+  loaddll <dll>             load a local .NET DLL as a PowerShell module in memory
+                            (a bare name resolves against -e/--executables)
   donut-loader -process_id <pid> -donutfile <local .bin>
                             inject local donut shellcode into a remote process (x64 only)
   bypass-4msi               patch AMSI + ETW + ScriptBlock logging (noisy; do it last)
