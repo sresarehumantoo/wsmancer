@@ -11,6 +11,7 @@ linters:
     gosec:
       excludes:
         - G101  # test constants are not real credentials
+        - G104  # error handling policy is enforced by errcheck, not gosec
         - G115  # integer overflow conversions are bounded by protocol field widths
         - G118  # background goroutines manage their own lifecycle
         - G204  # subprocess args are test constants, not user input
