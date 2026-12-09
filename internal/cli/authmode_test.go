@@ -107,3 +107,78 @@ func TestCertificateAuthRequiresTLS(t *testing.T) {
 		t.Errorf("cert auth without -S should be refused, got: %v", err)
 	}
 }
+
+func TestKerberosPasswordSelectsKerberosPasswordAuth(t *testing.T) {
+	o, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-p", "pass", "-r", "CORP.LOCAL", "--kerberos")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if o.AuthMode() != AuthKerberosPassword {
+		t.Errorf("AuthMode = %v, want AuthKerberosPassword", o.AuthMode())
+	}
+}
+
+func TestKerberosPasswordNeedsPassword(t *testing.T) {
+	o, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-r", "CORP.LOCAL", "--kerberos")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if !o.NeedsPassword() {
+		t.Error("--kerberos without -p should need a password prompt")
+	}
+}
+
+func TestKerberosPasswordRequiresRealm(t *testing.T) {
+	_, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-p", "pass", "--kerberos")
+	if err == nil || !strings.Contains(err.Error(), "--kerberos requires -r/--realm") {
+		t.Errorf("--kerberos without -r should be refused, got: %v", err)
+	}
+}
+
+func TestKerberosPasswordRequiresUser(t *testing.T) {
+	_, err := parse(t, "-i", "dc01.corp.local", "-p", "pass", "-r", "CORP.LOCAL", "--kerberos")
+	if err == nil || !strings.Contains(err.Error(), "--kerberos requires -u/--user") {
+		t.Errorf("--kerberos without -u should be refused, got: %v", err)
+	}
+}
+
+func TestKerberosPasswordConflictsWithCCache(t *testing.T) {
+	_, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-p", "pass", "-r", "CORP.LOCAL", "--kerberos", "-K", "/dev/null")
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Errorf("--kerberos with -K should be refused, got: %v", err)
+	}
+}
+
+func TestKerberosPasswordConflictsWithHash(t *testing.T) {
+	_, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-r", "CORP.LOCAL", "--kerberos", "-H", "aabb")
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Errorf("--kerberos with -H should be refused, got: %v", err)
+	}
+}
+
+func TestKDCWithoutKerberosFlagIsRefused(t *testing.T) {
+	_, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-p", "pass", "--kdc", "kdc.corp.local")
+	if err == nil || !strings.Contains(err.Error(), "--kdc is only meaningful") {
+		t.Errorf("--kdc without --kerberos should be refused, got: %v", err)
+	}
+}
+
+func TestKDCAcceptedWithKerberos(t *testing.T) {
+	o, err := parse(t, "-i", "dc01.corp.local", "-u", "admin", "-p", "pass", "-r", "CORP.LOCAL", "--kerberos", "--kdc", "kdc.corp.local:88")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if o.KDC != "kdc.corp.local:88" {
+		t.Errorf("KDC = %q, want kdc.corp.local:88", o.KDC)
+	}
+}
+
+func TestCCacheStillTakesPriority(t *testing.T) {
+	o, err := parse(t, "-i", "dc01.corp.local", "-K", "/dev/null")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if o.AuthMode() != AuthKerberos {
+		t.Errorf("AuthMode = %v, want AuthKerberos (ccache path)", o.AuthMode())
+	}
+}

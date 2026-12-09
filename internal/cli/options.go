@@ -44,6 +44,8 @@ type Options struct {
 	Hash      string // NT hash for pass-the-hash
 	Realm     string // Kerberos realm; also the NTLM domain
 	CCache    string // Kerberos ticket file (ccache or kirbi; -K keeps its name)
+	Kerberos  bool   // request a TGT with username+password instead of NTLM
+	KDC       string // explicit KDC address (host or host:port); empty uses DNS SRV
 	SPNPrefix string
 	Skew      int // seconds to add to the AP-REQ authenticator
 
@@ -85,10 +87,11 @@ type Options struct {
 type AuthMode int
 
 const (
-	AuthPassword    AuthMode = iota // NTLM with a password
-	AuthHash                        // NTLM pass-the-hash
-	AuthKerberos                    // Kerberos from a ticket file (ccache or kirbi)
-	AuthCertificate                 // the TLS client certificate IS the credential
+	AuthPassword         AuthMode = iota // NTLM with a password
+	AuthHash                             // NTLM pass-the-hash
+	AuthKerberos                         // Kerberos from a ticket file (ccache or kirbi)
+	AuthKerberosPassword                 // Kerberos AS-REQ with username+password
+	AuthCertificate                      // the TLS client certificate IS the credential
 )
 
 // AuthMode picks the mode from the credentials supplied.
@@ -106,6 +109,8 @@ func (o *Options) AuthMode() AuthMode {
 	switch {
 	case o.CCache != "":
 		return AuthKerberos
+	case o.Kerberos:
+		return AuthKerberosPassword
 	case o.Hash != "":
 		return AuthHash
 	case o.Password == "" && o.PubKey != "" && o.PrivKey != "":
@@ -124,7 +129,8 @@ func (o *Options) AuthMode() AuthMode {
 // AuthCertificate exactly when a certificate was given and no password, so a
 // cert login can never be stopped to ask for a password nobody has.
 func (o *Options) NeedsPassword() bool {
-	return o.AuthMode() == AuthPassword && o.Password == ""
+	m := o.AuthMode()
+	return (m == AuthPassword || m == AuthKerberosPassword) && o.Password == ""
 }
 
 // ConnectTimeout returns the connect timeout. Zero means use the default (60s).
@@ -181,6 +187,8 @@ func Parse(argv []string, stderr io.Writer) (*Options, error) {
 	boolean(&o.Quiet, "q", "quiet")
 	boolean(&o.Log, "l", "log")
 	boolean(&o.History, "Y", "history")
+	fs.BoolVar(&o.Kerberos, "kerberos", false, "")
+	fs.StringVar(&o.KDC, "kdc", "", "")
 	// Long-form only: registering "" as a short name would define a nameless flag.
 	fs.StringVar(&o.HistoryTag, "history-tag", "", "")
 	boolean(&o.Version, "V", "version")
@@ -256,11 +264,27 @@ func (o *Options) validate() error {
 	case AuthKerberos, AuthCertificate:
 		// Neither names a user on the wire: the ticket carries the principal, and
 		// a certificate is mapped to an account by the target itself.
+	case AuthKerberosPassword:
+		if o.User == "" {
+			return errors.New("--kerberos requires -u/--user")
+		}
+		if o.Realm == "" {
+			return errors.New("--kerberos requires -r/--realm")
+		}
 	default:
 		if o.User == "" {
 			return errors.New("-u/--user is required unless authenticating with a Kerberos ticket (-K) " +
 				"or a client certificate (-c/-k with no password)")
 		}
+	}
+	if o.Kerberos && o.CCache != "" {
+		return errors.New("--kerberos and -K/--ccache are mutually exclusive")
+	}
+	if o.Kerberos && o.Hash != "" {
+		return errors.New("--kerberos and -H/--hash are mutually exclusive")
+	}
+	if o.KDC != "" && !o.Kerberos {
+		return errors.New("--kdc is only meaningful with --kerberos")
 	}
 	// Parse the proxy URL now so a typo fails at startup with a usable message,
 	// rather than as a dial error against the first request. This builds a
@@ -406,6 +430,11 @@ Authentication:
   -H, --hash NTHASH           NT hash, pass-the-hash
   -K, --ccache PATH           Kerberos ticket: ccache or kirbi (auto-detected,
                               base64 kirbi accepted)
+      --kerberos              authenticate with Kerberos using -u, -p and -r
+                              instead of NTLM; requests a TGT from the KDC
+                              at login time (no ccache or kirbi needed)
+      --kdc HOST[:PORT]       KDC address for --kerberos (default: DNS SRV
+                              lookup for the realm)
   -r, --realm DOMAIN          Kerberos realm / NTLM domain
       --spn PREFIX            SPN prefix for Kerberos (default HTTP)
       --skew SECONDS          add SECONDS to the Kerberos AP-REQ timestamp,

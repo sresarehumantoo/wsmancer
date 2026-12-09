@@ -169,6 +169,27 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 		cfg.CustomAuthenticator = prov
 		mode = fmt.Sprintf("Kerberos + sealing (%s)", spn)
 
+	case cli.AuthKerberosPassword:
+		spn := fmt.Sprintf("%s/%s", o.SPNPrefix, o.IP)
+		prov, err := krbseal.NewFromPassword(krbseal.PasswordConfig{
+			Username:           user,
+			Password:           o.Password,
+			Realm:              strings.ToUpper(domain),
+			KDC:                o.KDC,
+			SPN:                spn,
+			SkewSeconds:        o.Skew,
+			UserAgent:          o.UserAgent,
+			SealEnabled:        true,
+			TLSConfig:          tlsCfg,
+			InsecureSkipVerify: o.Insecure,
+			Dialer:             dialer,
+		})
+		if err != nil {
+			return nil, "", "", fmt.Errorf("kerberos: %w", err)
+		}
+		cfg.CustomAuthenticator = prov
+		mode = fmt.Sprintf("Kerberos password + sealing (%s)", spn)
+
 	case cli.AuthHash:
 		nt, err := psutil.ParseNTHash(o.Hash)
 		if err != nil {
