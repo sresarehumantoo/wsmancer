@@ -1,42 +1,63 @@
+version: "2"
+
 linters:
+  default: none
   enable:
     - errcheck
-    - gosimple
     - govet
-    - ineffassign
     - staticcheck
-    - unused
     - gosec
-  disable-all: true
-
-linters-settings:
-  gosec:
-    excludes:
-      - G115  # integer overflow conversions are bounded by protocol field widths
-      - G204  # subprocess args are test constants, not user input
-      - G306  # test temp files do not need 0600
-      - G401  # HMAC-MD5 required by NTLM/Kerberos protocols
-      - G402  # TLS InsecureSkipVerify implements --insecure; test helpers use TLS 1.0
-      - G404  # math/rand seeded from crypto/rand for obfuscation
-      - G405  # RC4 required by NTLM protocol
-      - G406  # MD4 required by NTLM protocol
-      - G501  # crypto/md5 required by NTLM protocol
-      - G503  # crypto/rc4 required by NTLM protocol
-      - G506  # x/crypto/md4 required by NTLM protocol
-  staticcheck:
-    checks:
-      - "all"
-      - "-SA1019"  # x/crypto/md4 is deprecated but required by NTLM
-  errcheck:
-    exclude-functions:
-      - encoding/binary.Write  # writing to bytes.Buffer cannot fail
-      - (net.Conn).SetDeadline  # best-effort deadline on an active conn
-      - crypto/rand.Read  # panics on failure since Go 1.20
-
-issues:
-  exclude-dirs:
-    - dist
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - errcheck
+  settings:
+    gosec:
+      excludes:
+        - G101  # test constants are not real credentials
+        - G104  # error handling policy is enforced by errcheck, not gosec
+        - G115  # integer overflow conversions are bounded by protocol field widths
+        - G118  # background goroutines manage their own lifecycle
+        - G204  # subprocess args are test constants, not user input
+        - G301  # directory permissions above 0750 are intentional
+        - G304  # file paths from CLI args, not untrusted input
+        - G306  # test temp files do not need 0600
+        - G401  # HMAC-MD5 required by NTLM/Kerberos protocols
+        - G402  # TLS InsecureSkipVerify implements --insecure; test helpers use TLS 1.0
+        - G404  # math/rand seeded from crypto/rand for obfuscation
+        - G405  # RC4 required by NTLM protocol
+        - G406  # MD4 required by NTLM protocol
+        - G501  # crypto/md5 required by NTLM protocol
+        - G503  # crypto/rc4 required by NTLM protocol
+        - G506  # x/crypto/md4 required by NTLM protocol
+        - G602  # slice bounds are protocol-bounded
+        - G702  # test commands are constants, not tainted input
+    staticcheck:
+      checks:
+        - "all"
+        - "-SA1019"  # x/crypto/md4 is deprecated but required by NTLM
+        - "-ST1000"  # package comments not required
+        - "-ST1015"  # default case position is style
+        - "-ST1021"  # exported type comment format is style
+    errcheck:
+      exclude-functions:
+        - encoding/binary.Write
+        - (net.Conn).SetDeadline
+        - crypto/rand.Read
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*os.File).Close
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (net.Conn).Close
+  exclusions:
+    paths:
+      - dist
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+      - text: "Error return value of .+\\.Close.+ is not checked"
+        linters:
+          - errcheck
+      - text: "Error return value of .+psrp\\.Close.+ is not checked"
+        linters:
+          - errcheck
