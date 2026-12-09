@@ -38,11 +38,15 @@ func NewFromPassword(cfg PasswordConfig) (*Provider, error) {
 		cfg.UserAgent = defaultUserAgent
 	}
 
-	krb5Cfg := buildKrb5Config(cfg.Realm, cfg.KDC)
+	krb5Cfg, err := buildKrb5Config(cfg.Realm, cfg.KDC)
+	if err != nil {
+		return nil, err
+	}
 
 	cl := krbclient.NewWithPassword(cfg.Username, cfg.Realm, cfg.Password, krb5Cfg,
 		krbclient.DisablePAFXFAST(true),
 	)
+	defer cl.Destroy()
 
 	if err := cl.Login(); err != nil {
 		return nil, fmt.Errorf("kerberos AS-REQ (TGT): %w", err)
@@ -74,14 +78,12 @@ func NewFromPassword(cfg PasswordConfig) (*Provider, error) {
 			cfg.SPN, sessKey.KeyType, cfg.SkewSeconds, cfg.SealEnabled)
 	}
 
-	cl.Destroy()
-
 	return p, nil
 }
 
 // buildKrb5Config creates a minimal krb5 config for the given realm. When kdc
 // is empty, DNS SRV lookup is enabled so the library discovers the KDC itself.
-func buildKrb5Config(realm, kdc string) *config.Config {
+func buildKrb5Config(realm, kdc string) (*config.Config, error) {
 	realm = strings.ToUpper(realm)
 
 	if kdc != "" {
@@ -97,17 +99,14 @@ func buildKrb5Config(realm, kdc string) *config.Config {
 			realm, realm, kdc)
 		c, err := config.NewFromString(cfgStr)
 		if err != nil {
-			c = config.New()
-			c.LibDefaults.DefaultRealm = realm
-			c.LibDefaults.DNSLookupKDC = true
-			c.LibDefaults.UDPPreferenceLimit = 1
+			return nil, fmt.Errorf("kerberos: invalid krb5 config for KDC %q: %w", kdc, err)
 		}
-		return c
+		return c, nil
 	}
 
 	c := config.New()
 	c.LibDefaults.DefaultRealm = realm
 	c.LibDefaults.DNSLookupKDC = true
 	c.LibDefaults.UDPPreferenceLimit = 1
-	return c
+	return c, nil
 }

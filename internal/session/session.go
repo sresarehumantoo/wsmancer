@@ -174,7 +174,7 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 		prov, err := krbseal.NewFromPassword(krbseal.PasswordConfig{
 			Username:           user,
 			Password:           o.Password,
-			Realm:              strings.ToUpper(domain),
+			Realm:              strings.ToUpper(o.Realm),
 			KDC:                o.KDC,
 			SPN:                spn,
 			SkewSeconds:        o.Skew,

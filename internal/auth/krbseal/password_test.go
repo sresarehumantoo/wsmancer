@@ -3,7 +3,10 @@ package krbseal
 import "testing"
 
 func TestBuildKrb5ConfigDNS(t *testing.T) {
-	c := buildKrb5Config("corp.local", "")
+	c, err := buildKrb5Config("corp.local", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if c.LibDefaults.DefaultRealm != "CORP.LOCAL" {
 		t.Errorf("DefaultRealm = %q, want CORP.LOCAL", c.LibDefaults.DefaultRealm)
 	}
@@ -16,7 +19,10 @@ func TestBuildKrb5ConfigDNS(t *testing.T) {
 }
 
 func TestBuildKrb5ConfigExplicitKDC(t *testing.T) {
-	c := buildKrb5Config("corp.local", "kdc.corp.local:88")
+	c, err := buildKrb5Config("corp.local", "kdc.corp.local:88")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if c.LibDefaults.DefaultRealm != "CORP.LOCAL" {
 		t.Errorf("DefaultRealm = %q, want CORP.LOCAL", c.LibDefaults.DefaultRealm)
 	}
