@@ -27,6 +27,7 @@ func (sh *Shell) bypassCLM(ctx context.Context, sigs <-chan os.Signal) error {
 	}
 
 	script := obfuscateBypass(bypassCLMTemplate, bypassCLMFuncCount, bypassCLMVarCount, rand.New(rand.NewSource(cryptoSeed())))
+	script = strings.ReplaceAll(script, ">><CLM_STUB>><", obfuscateByteArray(clmPatchBytes, rand.New(rand.NewSource(cryptoSeed()))))
 	steps := strings.Split(script, jumpMarker)
 
 	if !sh.json && !sh.quiet {

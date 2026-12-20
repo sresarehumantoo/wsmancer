@@ -7,7 +7,9 @@ import (
 )
 
 func clmObf(seed int64) string {
-	return obfuscateBypass(bypassCLMTemplate, bypassCLMFuncCount, bypassCLMVarCount, rand.New(rand.NewSource(seed)))
+	r := rand.New(rand.NewSource(seed))
+	s := obfuscateBypass(bypassCLMTemplate, bypassCLMFuncCount, bypassCLMVarCount, r)
+	return strings.ReplaceAll(s, ">><CLM_STUB>><", obfuscateByteArray(clmPatchBytes, r))
 }
 
 func TestCLMObfuscationLeavesNoTelltaleLiterals(t *testing.T) {
@@ -37,12 +39,17 @@ func TestCLMObfuscationConsumesEveryPlaceholder(t *testing.T) {
 }
 
 func TestCLMPatchBytesAreUnchanged(t *testing.T) {
-	const patch = "0x29,0xc0,0xc3"
-	if !strings.Contains(bypassCLMTemplate, patch) {
-		t.Fatal("the template no longer carries the CLM patch bytes")
+	if !strings.Contains(bypassCLMTemplate, ">><CLM_STUB>><") {
+		t.Fatal("template is missing the >><CLM_STUB>>< placeholder")
 	}
-	if !strings.Contains(clmObf(5), patch) {
-		t.Error("obfuscation altered the CLM patch bytes")
+	want := []byte{0x29, 0xc0, 0xc3}
+	if len(clmPatchBytes) != len(want) {
+		t.Fatalf("clmPatchBytes length %d, want %d", len(clmPatchBytes), len(want))
+	}
+	for i, b := range clmPatchBytes {
+		if b != want[i] {
+			t.Errorf("clmPatchBytes[%d] = 0x%02x, want 0x%02x", i, b, want[i])
+		}
 	}
 }
 
