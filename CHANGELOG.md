@@ -5,6 +5,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- OPSEC profile document (`docs/opsec.md`): network fingerprint, host artifacts, bypass side effects, and operator checklist
+- Exponential backoff on session reconnection to avoid triggering account lockout
+- Visible warnings on stderr when debug environment variables are active
+- `ErrLockoutRisk` sentinel error after 3 consecutive auth failures
+
+### Changed
+- Credential byte slices (NT hash, session keys, sealing keys) zeroed on session close and key renewal
+- Bypass step-execution loop extracted into a shared helper
+- `rc4.NewCipher` added to golangci-lint errcheck excludes
+
+### Security
+- Harden bypass payloads: AMSI patch, logging, obfuscation improvements
+- Zero stale key material in NTLM and Kerberos providers on `Renew()`
+
+### Dependencies
+- golang.org/x/crypto v0.59.0 → v0.62.0
+- golang.org/x/net v0.63.0 → v0.65.0
+- golang.org/x/term v0.48.0 → v0.49.0
+
+## [0.2.3] - 2026-12-09
+
+### Fixed
+- Add go-psrpcore replace directive
+
+## [0.2.2] - 2026-12-09
+
+### Added
+- FOSS project setup: community docs, templates, CI config
+
+### Fixed
+- DateTime deserialization swallowing PowerShell errors
+
+### Dependencies
+- golang.org/x/crypto, net, sys, term bumped
+- GitHub Actions (setup-go, upload-artifact, goreleaser-action) bumped
+
 ## [0.2.1] - 2026-11-23
 
 ### Fixed
@@ -67,7 +106,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Ctrl-C pipeline termination on the target
 - Cross-platform static binaries
 
-[Unreleased]: https://github.com/sresarehumantoo/wsmancer/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/sresarehumantoo/wsmancer/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/sresarehumantoo/wsmancer/compare/v0.2.3...v0.3.0
+[0.2.3]: https://github.com/sresarehumantoo/wsmancer/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/sresarehumantoo/wsmancer/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/sresarehumantoo/wsmancer/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sresarehumantoo/wsmancer/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/sresarehumantoo/wsmancer/compare/v0.1.1...v0.1.2
