@@ -124,6 +124,12 @@ func New(cfg Config) (*Provider, error) {
 	return p, nil
 }
 
+// Close zeros sensitive key material. The Provider must not be used after this.
+func (p *Provider) Close() error {
+	clear(p.sessKey.KeyValue)
+	return nil
+}
+
 // Name implements auth.Authenticator.
 func (p *Provider) Name() string { return "Kerberos" }
 
@@ -259,6 +265,12 @@ func newSealer(key types.EncryptionKey) (*sealer, error) {
 		s.hdrLen = et.GetConfounderByteSize() + et.GetHMACBitLength()/8
 	}
 	return s, nil
+}
+
+func (s *sealer) zero() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.key.KeyValue)
 }
 
 // wrap seals plaintext into (signature, data). The WinRM container is
@@ -671,7 +683,10 @@ func (t *connRoundTripper) closeConn() {
 		t.conn.Close()
 		t.conn = nil
 		t.br = nil
-		t.sealer = nil
+		if t.sealer != nil {
+			t.sealer.zero()
+			t.sealer = nil
+		}
 	}
 }
 

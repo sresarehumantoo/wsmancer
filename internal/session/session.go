@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -24,14 +25,15 @@ import (
 )
 
 type Session struct {
-	// mu guards c, which Renew swaps out. Every other field is fixed at
-	// construction. Reads are on the hot path but uncontended; the one genuine
-	// concurrent reader is Ctrl-C's StopPipelines, which runs on the signal
-	// goroutine while Execute is in flight on the main one.
-	mu   sync.RWMutex
-	c    *client.Client
-	opts *cli.Options
-	mode string // human-readable auth description, for the banner
+	// mu guards c and authCloser, which Renew swaps out. Every other field is
+	// fixed at construction. Reads are on the hot path but uncontended; the one
+	// genuine concurrent reader is Ctrl-C's StopPipelines, which runs on the
+	// signal goroutine while Execute is in flight on the main one.
+	mu         sync.RWMutex
+	c          *client.Client
+	authCloser io.Closer // zeros credential material in the auth provider
+	opts       *cli.Options
+	mode       string // human-readable auth description, for the banner
 	// proxy is the SOCKS5 proxy's host:port, or "" when dialling directly. It
 	// comes from the dialer rather than from the flag so that any credentials in
 	// the URL cannot reach a banner or a log line.
@@ -88,13 +90,16 @@ func (s *Session) Renew(ctx context.Context) error {
 	)
 
 	for {
-		fresh, _, _, err := build(s.opts)
+		fresh, _, _, ac, err := build(s.opts)
 		if err != nil {
 			return err
 		}
 
 		if err := fresh.Connect(ctx); err != nil {
 			_ = fresh.CloseWithStrategy(ctx, client.CloseStrategyForce)
+			if ac != nil {
+				_ = ac.Close()
+			}
 			lastErr = err
 
 			if isAuthError(err) {
@@ -128,11 +133,16 @@ func (s *Session) Renew(ctx context.Context) error {
 
 		s.mu.Lock()
 		old := s.c
+		oldCloser := s.authCloser
 		s.c = fresh
+		s.authCloser = ac
 		s.mu.Unlock()
 
 		if old != nil {
 			_ = old.CloseWithStrategy(ctx, client.CloseStrategyForce)
+		}
+		if oldCloser != nil {
+			_ = oldCloser.Close()
 		}
 		return nil
 	}
@@ -165,11 +175,11 @@ func New(o *cli.Options) (*Session, error) {
 			fmt.Fprintf(os.Stderr, "WARNING: %s is set, protocol metadata will be written to stderr\n", env)
 		}
 	}
-	c, mode, proxy, err := build(o)
+	c, mode, proxy, ac, err := build(o)
 	if err != nil {
 		return nil, err
 	}
-	return &Session{c: c, opts: o, mode: mode, proxy: proxy}, nil
+	return &Session{c: c, authCloser: ac, opts: o, mode: mode, proxy: proxy}, nil
 }
 
 // build constructs a client from the options, along with the banner's auth
@@ -177,7 +187,7 @@ func New(o *cli.Options) (*Session, error) {
 // do it again, and so both paths select the auth provider by exactly the same
 // rules rather than drifting apart. mode and proxy are pure functions of o, so
 // Renew discards them and the banner printed at startup stays true.
-func build(o *cli.Options) (*client.Client, string, string, error) {
+func build(o *cli.Options) (*client.Client, string, string, io.Closer, error) {
 	cfg := client.DefaultConfig()
 	cfg.Port = o.Port
 	cfg.UseTLS = o.SSL
@@ -192,7 +202,7 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 	if o.SSL {
 		var err error
 		if tlsCfg, err = buildServerTLSConfig(o); err != nil {
-			return nil, "", "", err
+			return nil, "", "", nil, err
 		}
 		if o.Insecure {
 			fmt.Fprintln(os.Stderr, "WARNING: TLS certificate verification disabled (--insecure). "+
@@ -208,18 +218,19 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 	// building Options by hand would otherwise proxy nothing, silently.
 	dialer, err := proxydial.New(o.Proxy)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
 
 	user, domain := splitUser(o.User, o.Realm)
 	cfg.Username, cfg.Domain = user, domain
 
 	var mode string
+	var ac io.Closer
 	switch o.AuthMode() {
 	case cli.AuthCertificate:
 		prov, err := certauth.New(certauth.Config{TLSConfig: tlsCfg, UserAgent: o.UserAgent, Dialer: dialer})
 		if err != nil {
-			return nil, "", "", err
+			return nil, "", "", nil, err
 		}
 		cfg.CustomAuthenticator = prov
 		// No username is sent at all: the target decides who the certificate maps
@@ -239,29 +250,31 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 			Dialer:      dialer,
 		})
 		if err != nil {
-			return nil, "", "", fmt.Errorf("kerberos: %w", err)
+			return nil, "", "", nil, fmt.Errorf("kerberos: %w", err)
 		}
 		cfg.CustomAuthenticator = prov
+		ac = prov
 		mode = fmt.Sprintf("Kerberos + sealing (%s)", spn)
 
 	case cli.AuthHash:
 		nt, err := psutil.ParseNTHash(o.Hash)
 		if err != nil {
-			return nil, "", "", err
+			return nil, "", "", nil, err
 		}
 		prov, err := ntlmseal.New(ntlmseal.Config{
 			User: user, Domain: domain, NTHash: nt, UserAgent: o.UserAgent, TLSConfig: tlsCfg,
 			Dialer: dialer,
 		})
 		if err != nil {
-			return nil, "", "", fmt.Errorf("ntlm: %w", err)
+			return nil, "", "", nil, fmt.Errorf("ntlm: %w", err)
 		}
 		cfg.CustomAuthenticator = prov
+		ac = prov
 		mode = "NTLM pass-the-hash + sealing"
 
 	default:
 		if o.Password == "" {
-			return nil, "", "", errors.New("no credentials: give -p/--password, -H/--hash or -K/--ccache " +
+			return nil, "", "", nil, errors.New("no credentials: give -p/--password, -H/--hash or -K/--ccache " +
 				"(with a terminal, leaving -p off prompts for the password)")
 		}
 		cfg.Password = o.Password
@@ -270,9 +283,10 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 			Dialer: dialer,
 		})
 		if err != nil {
-			return nil, "", "", fmt.Errorf("ntlm: %w", err)
+			return nil, "", "", nil, fmt.Errorf("ntlm: %w", err)
 		}
 		cfg.CustomAuthenticator = prov
+		ac = prov
 		mode = "NTLM password + sealing"
 	}
 
@@ -280,12 +294,15 @@ func build(o *cli.Options) (*client.Client, string, string, error) {
 	// and a non-default port take effect.
 	c, err := client.New(o.Endpoint(), cfg)
 	if err != nil {
-		return nil, "", "", err
+		if ac != nil {
+			_ = ac.Close()
+		}
+		return nil, "", "", nil, err
 	}
 	if os.Getenv("WSMANCER_DEBUG") != "" {
 		c.SetSlogLogger(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	}
-	return c, mode, dialer.Addr(), nil
+	return c, mode, dialer.Addr(), ac, nil
 }
 
 func (s *Session) AuthMode() string { return s.mode }
@@ -297,7 +314,17 @@ func (s *Session) Endpoint() string  { return s.client().Endpoint() }
 
 func (s *Session) Connect(ctx context.Context) error { return s.client().Connect(ctx) }
 
-func (s *Session) Close(ctx context.Context) error { return s.client().Close(ctx) }
+func (s *Session) Close(ctx context.Context) error {
+	err := s.client().Close(ctx)
+	s.mu.Lock()
+	ac := s.authCloser
+	s.authCloser = nil
+	s.mu.Unlock()
+	if ac != nil {
+		_ = ac.Close()
+	}
+	return err
+}
 
 // StopPipelines terminates whatever is running on the target. Canceling the
 // context of a Run only abandons the local wait, the remote pipeline keeps going

@@ -118,6 +118,12 @@ func New(cfg Config) (*Provider, error) {
 	return &Provider{cfg: cfg, ntHash: nt}, nil
 }
 
+// Close zeros sensitive key material. The Provider must not be used after this.
+func (p *Provider) Close() error {
+	clear(p.ntHash)
+	return nil
+}
+
 // Name implements auth.Authenticator.
 func (p *Provider) Name() string { return "NTLM" }
 
@@ -272,6 +278,15 @@ type sessionKeys struct {
 	clientSeal, serverSeal *rc4.Cipher
 	clientSign, serverSign []byte
 	clientSeq, serverSeq   uint32
+}
+
+func (k *sessionKeys) zero() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	clear(k.clientSign)
+	clear(k.serverSign)
+	k.clientSeal = nil
+	k.serverSeal = nil
 }
 
 func newSessionKeys(exported []byte) *sessionKeys {
@@ -484,7 +499,10 @@ func (t *connRoundTripper) closeConn() {
 		t.conn.Close()
 		t.conn = nil
 		t.br = nil
-		t.keys = nil
+		if t.keys != nil {
+			t.keys.zero()
+			t.keys = nil
+		}
 	}
 }
 
