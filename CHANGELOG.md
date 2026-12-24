@@ -5,9 +5,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed
-- Upgraded golangci-lint from v1 to v2.16.0
-
 ## [0.3.0] - 2026-12-24
 
 ### Added
@@ -20,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Credential byte slices (NT hash, session keys, sealing keys) zeroed on session close and key renewal
 - Bypass step-execution loop extracted into a shared helper
 - `rc4.NewCipher` added to golangci-lint errcheck excludes
+- Upgraded golangci-lint config from v1 to v2 format with expanded lint suppressions
 
 ### Security
 - Harden bypass payloads: AMSI patch, logging, obfuscation improvements
