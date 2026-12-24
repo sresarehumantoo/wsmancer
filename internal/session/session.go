@@ -90,6 +90,11 @@ func (s *Session) Renew(ctx context.Context) error {
 // own: stock go-psrp cannot talk to a default-configured WinRM listener because
 // it does not seal WSMan message payloads (see internal/auth/*).
 func New(o *cli.Options) (*Session, error) {
+	for _, env := range []string{"NTLMSEAL_DEBUG", "KRBSEAL_DEBUG", "WSMANCER_DEBUG"} {
+		if os.Getenv(env) != "" {
+			fmt.Fprintf(os.Stderr, "WARNING: %s is set, protocol metadata will be written to stderr\n", env)
+		}
+	}
 	c, mode, proxy, err := build(o)
 	if err != nil {
 		return nil, err
