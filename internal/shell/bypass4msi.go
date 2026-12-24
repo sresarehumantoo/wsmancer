@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"github.com/sresarehumantoo/wsmancer/internal/output"
 )
 
 // bypass4MSITemplate is upstream evil-winrm's Bypass-4MSI payload, decoded from
@@ -82,47 +80,10 @@ func (sh *Shell) bypass4MSI(ctx context.Context, sigs <-chan os.Signal) error {
 			sh.c.Blue("Info:"), len(steps), (time.Duration(len(steps)-1) * bypassStepPause).Round(time.Second))
 	}
 
-	var sblPatched bool
-	for i, step := range steps {
-		if strings.TrimSpace(step) == "" {
-			continue
-		}
-		res, err := sh.s.RunRaw(ctx, step)
-		if err != nil {
-			return fmt.Errorf("step %d/%d: %w", i+1, len(steps), err)
-		}
-		// A PowerShell failure arrives as an error record, not a Go error. The
-		// patch is all-or-nothing, so a failed step means the runspace is left
-		// half-way through and saying "success" would be a lie.
-		if len(res.Errors) > 0 {
-			return fmt.Errorf("step %d/%d: %s", i+1, len(steps),
-				sanitizeTerminal(output.Text(res.Errors[0])))
-		}
-		// Every step of a working patch is silent, except the SBL step which
-		// emits sblMarker when the field actually existed and was set.
-		for _, v := range res.Output {
-			if s := strings.TrimSpace(output.Text(v)); s != "" {
-				if s == sblMarker {
-					sblPatched = true
-					continue
-				}
-				return fmt.Errorf("step %d/%d: %s", i+1, len(steps), sanitizeTerminal(s))
-			}
-		}
-		if i == len(steps)-1 {
-			break // nothing left to wait for
-		}
-		// Ctrl-C is honoured between steps, the same lesson sendB64Var learned:
-		// an operator interrupting a slow multi-step payload must not have the
-		// signal silently buffered for the next command to consume.
-		select {
-		case <-sigs:
-			if !sh.json {
-				fmt.Fprintln(sh.out, sh.c.Yellow("^C (canceled part-way; AMSI is NOT patched)"))
-			}
-			return errPayloadCanceled
-		case <-time.After(bypassStepPause):
-		}
+	sblPatched, err := sh.runBypassSteps(ctx, sigs, steps,
+		"^C (canceled part-way; AMSI is NOT patched)", sblMarker)
+	if err != nil {
+		return err
 	}
 
 	sh.amsiPatched = true
