@@ -32,6 +32,7 @@ linters-settings:
       - encoding/binary.Write  # writing to bytes.Buffer cannot fail
       - (net.Conn).SetDeadline  # best-effort deadline on an active conn
       - crypto/rand.Read  # panics on failure since Go 1.20
+      - crypto/rc4.NewCipher  # key is always protocol-derived fixed length; cannot fail
 
 issues:
   exclude-dirs:
