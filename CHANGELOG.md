@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Upgraded golangci-lint from v1 to v2.16.0
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
