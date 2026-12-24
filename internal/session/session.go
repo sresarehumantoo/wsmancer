@@ -45,6 +45,17 @@ func (s *Session) client() *client.Client {
 	return s.c
 }
 
+const (
+	reconnectInitialBackoff = 1 * time.Second
+	reconnectMaxBackoff     = 30 * time.Second
+	reconnectNetworkBackoff = 500 * time.Millisecond
+	reconnectLockoutWarn    = 3
+)
+
+// ErrLockoutRisk is returned when repeated authentication failures make it
+// likely that continuing would trigger an account lockout policy.
+var ErrLockoutRisk = errors.New("reconnect aborted: repeated auth failures risk account lockout")
+
 // Renew replaces the underlying client with a freshly connected one, for when
 // the target has forgotten our shell (a WinRM restart, or the IdleTimeout
 // elapsing) and no amount of re-dialling can get it back.
@@ -65,25 +76,84 @@ func (s *Session) client() *client.Client {
 // patch are gone. Callers must tell the operator so, see internal/shell's
 // recoverShell, and the note on shellForgotten about why silence would be
 // worse than the error.
+//
+// Reconnection retries with exponential backoff. Auth failures back off from
+// 1s to 30s; transient network errors start at 500ms. After 3 consecutive
+// auth failures the attempt is abandoned to avoid triggering account lockout.
 func (s *Session) Renew(ctx context.Context) error {
-	fresh, _, _, err := build(s.opts)
-	if err != nil {
-		return err
-	}
-	if err := fresh.Connect(ctx); err != nil {
-		_ = fresh.CloseWithStrategy(ctx, client.CloseStrategyForce)
-		return err
-	}
+	var (
+		authFails int
+		backoff   time.Duration
+		lastErr   error
+	)
 
-	s.mu.Lock()
-	old := s.c
-	s.c = fresh
-	s.mu.Unlock()
+	for {
+		fresh, _, _, err := build(s.opts)
+		if err != nil {
+			return err
+		}
 
-	if old != nil {
-		_ = old.CloseWithStrategy(ctx, client.CloseStrategyForce)
+		if err := fresh.Connect(ctx); err != nil {
+			_ = fresh.CloseWithStrategy(ctx, client.CloseStrategyForce)
+			lastErr = err
+
+			if isAuthError(err) {
+				authFails++
+				if authFails >= reconnectLockoutWarn {
+					fmt.Fprintf(os.Stderr, "WARNING: %d consecutive auth failures reconnecting; "+
+						"stopping to avoid account lockout\n", authFails)
+					return fmt.Errorf("%w (%d consecutive failures, last: %v)", ErrLockoutRisk, authFails, err)
+				}
+				if backoff == 0 {
+					backoff = reconnectInitialBackoff
+				} else {
+					backoff = min(backoff*2, reconnectMaxBackoff)
+				}
+			} else {
+				authFails = 0
+				if backoff == 0 {
+					backoff = reconnectNetworkBackoff
+				} else {
+					backoff = min(backoff*2, reconnectMaxBackoff)
+				}
+			}
+
+			select {
+			case <-ctx.Done():
+				return lastErr
+			case <-time.After(backoff):
+			}
+			continue
+		}
+
+		s.mu.Lock()
+		old := s.c
+		s.c = fresh
+		s.mu.Unlock()
+
+		if old != nil {
+			_ = old.CloseWithStrategy(ctx, client.CloseStrategyForce)
+		}
+		return nil
 	}
-	return nil
+}
+
+// isAuthError reports whether err looks like an authentication or authorization
+// failure rather than a transient network problem. These errors mean the
+// credentials were rejected and retrying with the same credentials will fail
+// the same way, consuming a lockout counter on targets with lockout policies.
+func isAuthError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "401") ||
+		strings.Contains(s, "access denied") ||
+		strings.Contains(s, "access is denied") ||
+		strings.Contains(s, "logon failure") ||
+		strings.Contains(s, "authentication failed") ||
+		strings.Contains(s, "no negotiate challenge") ||
+		strings.Contains(s, "different auth scheme")
 }
 
 // New builds the client and selects an auth provider. Both providers are our
