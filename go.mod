@@ -1,12 +1,12 @@
 module github.com/sresarehumantoo/wsmancer
 
-go 1.26.0
+go 1.27.5
 
 require (
 	github.com/go-krb5/krb5 v0.1.0
 	github.com/go-krb5/x v0.4.1
 	github.com/reeflective/readline v1.3.0
-	github.com/smnsjas/go-psrpcore v0.0.0-20260211164949-dace42c5b6a8
+	github.com/smnsjas/go-psrpcore v0.1.0
 	github.com/sresarehumantoo/go-psrp v0.1.2-0.20261124203130-fb4d446ab58e
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
@@ -22,5 +22,3 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 )
-
-replace github.com/smnsjas/go-psrpcore => github.com/sresarehumantoo/go-psrpcore v0.0.0-20261124202958-25a87e77cb78
