@@ -144,7 +144,7 @@ func normalizeErrorRecord(o *serialization.PSObject) interface{} {
 	// str reads a property that may be a bare string or a PSObject whose
 	// ToString holds the text.
 	str := func(key string) (string, bool) {
-		v, ok := o.Properties[key]
+		v, ok := o.Get(key)
 		if !ok {
 			return "", false
 		}
@@ -170,10 +170,10 @@ func normalizeErrorRecord(o *serialization.PSObject) interface{} {
 			m[jsonKey] = s
 		}
 	}
-	if v, ok := o.Properties["ErrorCategory_Category"]; ok {
+	if v, ok := o.Get("ErrorCategory_Category"); ok {
 		m["category"] = Normalize(v)
 	}
-	if v, ok := o.Properties["InvocationInfo_ScriptLineNumber"]; ok {
+	if v, ok := o.Get("InvocationInfo_ScriptLineNumber"); ok {
 		m["script_line"] = Normalize(v)
 	}
 	return m
@@ -219,7 +219,7 @@ func InformationText(v interface{}) string {
 		o = &t.PSObject
 	}
 	if o != nil && o.ToString == "" {
-		if md, ok := o.Properties["MessageData"]; ok {
+		if md, ok := o.Get("MessageData"); ok {
 			return Text(md)
 		}
 	}
@@ -238,6 +238,11 @@ func psObjectText(o *serialization.PSObject) string {
 	var b strings.Builder
 	for k, v := range o.Properties {
 		fmt.Fprintf(&b, "%s = %s\n", k, Text(v))
+	}
+	for k, v := range o.Members {
+		if _, already := o.Properties[k]; !already {
+			fmt.Fprintf(&b, "%s = %s\n", k, Text(v))
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

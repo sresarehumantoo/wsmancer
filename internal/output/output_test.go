@@ -43,7 +43,7 @@ func TestNormalizeErrorRecordSurfacesMessage(t *testing.T) {
 	rec := &serialization.PSObject{
 		TypeNames: []string{errorRecordType, "System.Object"},
 		ToString:  msg,
-		Properties: map[string]interface{}{
+		Members: map[string]interface{}{
 			"ErrorCategory_TargetName":        `C:\nope`,
 			"ErrorCategory_TargetType":        "String",
 			"ErrorCategory_Category":          int32(13),
@@ -52,7 +52,6 @@ func TestNormalizeErrorRecordSurfacesMessage(t *testing.T) {
 			"Exception": &serialization.PSObject{
 				ToString: "System.Management.Automation.ItemNotFoundException: " + msg,
 			},
-			// Noise that must not be carried through.
 			"InvocationInfo_PipelineLength": int32(0),
 			"SerializeExtendedInfo":         true,
 			"InvocationInfo_BoundParameters": &serialization.PSObject{
@@ -194,7 +193,7 @@ func TestCleanBlockEmptyAndBlankOnly(t *testing.T) {
 // InformationRecord. Rendering that record whole dumps Source/TimeGenerated/… in
 // map order, so only MessageData should surface.
 func TestInformationTextUnwrapsMessageData(t *testing.T) {
-	rec := &serialization.PSObject{Properties: map[string]interface{}{
+	rec := &serialization.PSObject{Members: map[string]interface{}{
 		"MessageData":   "HELLO-FROM-WRITE-HOST",
 		"Source":        "Write-Host",
 		"Computer":      "DC01.corp.local",
@@ -208,10 +207,53 @@ func TestInformationTextUnwrapsMessageData(t *testing.T) {
 		t.Errorf("InformationText(string) = %q, want %q", got, "plain")
 	}
 	withToString := &serialization.PSObject{
-		ToString:   "rendered",
-		Properties: map[string]interface{}{"MessageData": "ignored"},
+		ToString: "rendered",
+		Members:  map[string]interface{}{"MessageData": "ignored"},
 	}
 	if got := InformationText(withToString); got != "rendered" {
 		t.Errorf("InformationText(ToString record) = %q, want %q", got, "rendered")
+	}
+}
+
+func TestNormalizeTimeSpan(t *testing.T) {
+	ps := &serialization.PSObject{
+		TypeNames: []string{"System.TimeSpan"},
+		Value:     "00:01:30",
+	}
+	got := Normalize(ps)
+	if got != "00:01:30" {
+		t.Errorf("Normalize(TimeSpan) = %v (%T), want string", got, got)
+	}
+}
+
+func TestNormalizeDictionaryFromMembers(t *testing.T) {
+	ps := &serialization.PSObject{
+		TypeNames: []string{"System.Collections.Hashtable"},
+		Members: map[string]interface{}{
+			"key1": "value1",
+			"key2": int32(42),
+		},
+	}
+	m, ok := Normalize(ps).(map[string]interface{})
+	if !ok {
+		t.Fatalf("Normalize returned %T, want map", Normalize(ps))
+	}
+	if m["key1"] != "value1" {
+		t.Errorf("key1 = %v", m["key1"])
+	}
+	if m["key2"] != int32(42) {
+		t.Errorf("key2 = %v", m["key2"])
+	}
+}
+
+func TestPsObjectTextFromMembers(t *testing.T) {
+	ps := &serialization.PSObject{
+		Members: map[string]interface{}{
+			"Name": "test",
+		},
+	}
+	got := Text(ps)
+	if !strings.Contains(got, "Name = test") {
+		t.Errorf("Text did not render Members: %q", got)
 	}
 }
